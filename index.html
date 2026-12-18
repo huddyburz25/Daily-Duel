@@ -123,6 +123,29 @@ details{margin:8px 0}summary{cursor:pointer;font-size:14px;font-weight:650}detai
 #board .score{font-size:clamp(54px,6vw,76px);margin:2px 0;line-height:1;letter-spacing:-3px;font-weight:850;overflow-wrap:anywhere}
 #board .tally-bar{width:min(100%,220px);height:5px;margin:3px auto 0}
 @media(max-width:480px){#board .standings{width:min(100%,300px);gap:7px;padding:2px 6px 4px}}
+
+/* Scores are the focal point; the player's tile doubles as the edit button. */
+.game-card{gap:12px}
+.results-row{gap:9px;align-items:stretch}
+.results-row .result{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;min-height:120px;gap:3px;padding:10px 6px;white-space:normal;font-weight:inherit;line-height:1.15}
+.results-row .result-name{font-size:13px;max-width:100%;font-weight:650}
+.results-row .result-value{font-size:clamp(38px,3.6vw,60px);letter-spacing:-1.8px;line-height:1.05;max-width:100%;overflow-wrap:anywhere}
+.results-row .long-score{font-size:clamp(25px,2.4vw,36px);letter-spacing:-1px}
+.results-row .result.tile-0 .result-value{color:var(--purple)}
+.results-row .result.tile-1 .result-value{color:var(--pink)}
+.results-row button.clickable-score{background:#1c1930;border-color:#7765a2;cursor:pointer;color:var(--text);width:100%;transition:background .15s,border-color .15s,transform .15s}
+.results-row button.clickable-score:hover{background:#2b2544;border-color:#b7a5ff}
+.results-row .score-action{font-size:10px;font-weight:650;color:#c6b9e1;margin-top:3px}
+.results-row .result:not(.clickable-score){padding-bottom:21px}
+.game-status{justify-content:center;min-height:24px}
+#score-dialog{width:min(calc(100% - 30px),420px);max-height:calc(100% - 28px);background:#232039;color:var(--text);border:1px solid #645782;border-radius:19px;padding:23px;box-shadow:0 14px 48px #0008}
+#score-dialog::backdrop{background:#070611b8}
+#score-dialog .dialog-top{align-items:flex-start;margin-bottom:18px}
+#score-dialog h2{font-size:22px}
+#dialog-player{margin-top:4px}
+#close-score{padding:8px 11px;font-size:13px}
+#dialog-notice{font-size:12px;margin-top:12px;color:#f9b6bf;overflow-wrap:anywhere}
+#dialog-notice:empty{display:none}
 </style>
 </head>
 <body>
@@ -131,5 +154,5 @@ details{margin:8px 0}summary{cursor:pointer;font-size:14px;font-weight:650}detai
 <div class="workspace"><div class="toolbar"><nav id="nav" aria-label="Main navigation"></nav><div id="selectors" class="selectors"></div></div><div id="board"></div><div id="main-area"><div id="content"></div></div></div>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
-</main><script src="app.js?v=3.2"></script>
+</main><dialog id="score-dialog" aria-labelledby="dialog-title"><div class="row dialog-top"><div><h2 id="dialog-title"></h2><p class="muted" id="dialog-player"></p></div><button type="button" id="close-score" class="alt" aria-label="Cancel score entry">Cancel</button></div><div id="dialog-entry"></div><div id="dialog-notice" role="status" aria-live="polite"></div></dialog><script src="app.js?v=3.5"></script>
 </body></html>
