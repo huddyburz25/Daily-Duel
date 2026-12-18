@@ -1,5 +1,5 @@
-const CACHE='daily-duel-v3.7';
-const ASSETS=['./','./index.html','./app.js?v=3.7','./manifest.json','./icon.png','./icon512.png'];
+const CACHE='daily-duel-v3.8';
+const ASSETS=['./','./index.html','./app.js?v=3.8','./manifest.json','./icon.png','./icon512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(ASSETS.map(url=>new Request(url,{cache:'reload'})));await self.skipWaiting()})()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const key of await caches.keys()){if(key.startsWith('daily-duel-')&&key!==CACHE)await caches.delete(key)}await self.clients.claim()})()));
 self.addEventListener('fetch',event=>{
