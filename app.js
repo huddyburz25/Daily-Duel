@@ -46,6 +46,118 @@ async function sync(background=false){
  }catch(e){if(stamp===generation){connectionState='error';updateConnection();notice('Sync failed: '+e.message)}}
  finally{if(background)backgroundReading=false;else busy=false}
 }
+// Invitation links carry only the public API key, room code and intended player.
+// Credentials are kept in the URL fragment and removed from the visible URL after use.
+function publicInviteKey(key){
+ if(typeof key!=='string'||key.length>4096)return false;
+ if(/^sb_publishable_[A-Za-z0-9_-]+$/.test(key))return true;
+ try{
+   const parts=key.split('.');if(parts.length!==3||!parts.every(x=>/^[A-Za-z0-9_-]+$/.test(x)))return false;
+   const payload=JSON.parse(atob(parts[1].replace(/-/g,'+').replace(/_/g,'/')));
+   return payload.role==='anon';
+ }catch{return false}
+}
+function validInviteConfig(c){
+ return /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(c.url||'')&&/^[a-f0-9]{48}$/.test(c.room||'')&&publicInviteKey(c.api)&&[0,1].includes(c.player);
+}
+function createInviteURL(c,target,base=location.href){
+ const invite={...c,player:target};
+ if(!validInviteConfig(invite))throw Error('An invitation requires a valid room and a Supabase publishable or anon key, not a secret key.');
+ const u=new URL(base);u.search='';u.hash=new URLSearchParams({invite:'1',project:c.url,key:c.api,room:c.room,player:String(target)}).toString();return u.href;
+}
+function readInvite(hash){
+ const p=new URLSearchParams(hash.replace(/^#/,''));
+ if(!p.has('invite'))return null;
+ if(p.get('invite')!=='1'||!['0','1'].includes(p.get('player')))throw Error('Invalid invitation.');
+ const c={url:p.get('project'),api:p.get('key'),room:p.get('room'),player:Number(p.get('player'))};
+ if(!validInviteConfig(c))throw Error('Invalid invitation.');
+ return c;
+}
+function cleanInviteURL(){try{history.replaceState(history.state,'',location.pathname+location.search)}catch{}}
+function openInvite(){
+ if(!online()||connectionState!=='connected'){notice('Connect and sync your competition before inviting someone.');return;}
+ try{
+   $('invite-link').value=createInviteURL(config,1-player);
+   $('invite-title').textContent='Invite '+data.names[1-player];
+   $('invite-description').textContent=data.names[player]+' vs. '+data.names[1-player]+'. The link opens this room as '+data.names[1-player]+'.';
+   $('invite-status').textContent='';$('invite-dialog').showModal();
+ }catch(e){notice(e.message)}
+}
+async function copyInvite(){
+ const field=$('invite-link');
+ try{await navigator.clipboard.writeText(field.value);$('invite-status').textContent='Link copied! Send it privately.';}
+ catch{field.focus();field.select();$('invite-status').textContent='Link selected. Copy it, then send it privately.';}
+}
+// Hosted competitions are kept separately from rooms that the device actually plays in.
+let hostedRooms=read('dd-hosted-rooms',[]),pendingHosted=null;
+function renderHostedRooms(){
+ $('hosted-list').innerHTML=hostedRooms.length?`<h3>Competitions you created</h3>${hostedRooms.map((r,i)=>`<div class="hosted-room"><strong>${esc(r.names[0])} vs. ${esc(r.names[1])}</strong><div class="actions"><button class="alt" data-hosted-copy="${i}" data-player="0">Copy ${esc(r.names[0])}'s link</button><button class="alt" data-hosted-copy="${i}" data-player="1">Copy ${esc(r.names[1])}'s link</button></div></div>`).join('')}`:'';
+}
+function openHosted(){
+ if(!online()||connectionState!=='connected'){notice('Connect and sync your own competition first.');return;}
+ if(!validInviteConfig({...config,player:0})){notice('Use a Supabase publishable or anon key to create invitation links.');return;}
+ $('hosted-status').textContent='';$('hosted-manual').hidden=true;renderHostedRooms();$('hosted-dialog').showModal();
+}
+async function createHosted(){
+ if(busy)return;
+ const names=[$('hosted-name0').value.trim(),$('hosted-name1').value.trim()];
+ const status=$('hosted-status');
+ if(names.some(n=>!n||n.length>80)||names[0].toLowerCase()===names[1].toLowerCase()){status.textContent='Enter two different player names (up to 80 characters each).';return;}
+ if(!online()||connectionState!=='connected'||!validInviteConfig({...config,player:0})){status.textContent='Connect and sync your own competition first.';return;}
+ busy=true;$('hosted-create').disabled=true;status.textContent='Creating competition…';
+ try{
+   // Reuse the random room code if a previous create attempt was interrupted.
+   if(!pendingHosted||pendingHosted.url!==config.url||pendingHosted.api!==config.api||JSON.stringify(pendingHosted.names)!==JSON.stringify(names)){
+     pendingHosted={url:config.url,api:config.api,room:Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join(''),names};
+   }
+   const {names:requested,...target}=pendingHosted;
+   await rpc('duel_read',{},target);
+   const result=await rpc('duel_change',{kind:'names',payload:requested},target);
+   if(!result||JSON.stringify(result.names)!==JSON.stringify(requested))throw Error('Names were not saved.');
+   const record={...target,names:requested};
+   hostedRooms=[record,...hostedRooms.filter(r=>r.room!==record.room)];
+   pendingHosted=null;
+   let saved=true;try{write('dd-hosted-rooms',hostedRooms)}catch{saved=false}
+   renderHostedRooms();$('hosted-name0').value='';$('hosted-name1').value='';$('hosted-manual').hidden=true;
+   status.textContent=saved?'Competition created! Copy each person’s own link below.':'Competition created. Copy both links now; this browser could not save them for later.';
+ }catch{status.textContent='Could not finish creating the competition. Retry with the same names.';}
+ finally{busy=false;$('hosted-create').disabled=false;}
+}
+async function copyHosted(index,target){
+ const r=hostedRooms[index];if(!r||![0,1].includes(target))return;
+ let link;try{link=createInviteURL(r,target)}catch{$('hosted-status').textContent='Unable to generate this link.';return;}
+ try{await navigator.clipboard.writeText(link);$('hosted-manual').hidden=true;$('hosted-status').textContent=r.names[target]+'’s invitation copied. Send it privately.';}
+ catch{$('hosted-manual').hidden=false;const field=$('hosted-link');field.value=link;field.focus();field.select();$('hosted-status').textContent='Copy the selected link for '+r.names[target]+'.';}
+}
+async function acceptInvite(){
+ let incoming;
+ try{incoming=readInvite(location.hash||'')}catch{cleanInviteURL();notice('This invitation is invalid. Ask for a new link.');return false;}
+ if(!incoming)return false;
+ if(busy){notice('Another sync is in progress. Reload this invitation once it finishes.');return false;}
+ if(online()&&(config.room!==incoming.room||config.url.replace(/\/$/,'')!==incoming.url.replace(/\/$/,'')||player!==incoming.player)){
+   if(!confirm('Join the invited competition as the invited player? Your existing saved rooms will be kept.')){cleanInviteURL();notice('Invitation cancelled.');return false;}
+ }
+ // Do not replace the existing room until Supabase successfully returns the invited room.
+ busy=true;generation++;
+ try{
+   const {player:target,...next}=incoming;
+   const result=await rpc('duel_read',{},next);
+   if(!result||!Array.isArray(result.names)||result.names.length!==2||!Array.isArray(result.games)||!result.scores||typeof result.scores!=='object')throw Error('Invalid room response');
+   if(online()){
+     // Avoid automatically sharing the invited person's scores with rooms saved by a different player.
+     if(data.names[player]!==result.names[target]){allRooms=false;write('dd-all-rooms',false)}
+     rememberRoom();
+   }else write('dd-local-backup',data);
+   config=next;player=target;data=result;tab='Today';historical=false;date=day();
+   write('dd-config',config);write('dd-player',player);write('dd-data',data);write('dd-cache-'+config.room,data);rememberRoom();
+   connectionState='connected';lastSyncAt=Date.now();cleanInviteURL();
+   if($('invite-dialog').open)$('invite-dialog').close();
+   if($('score-dialog').open)$('score-dialog').close();
+   render();notice('Joined as '+data.names[player]+'!');return true;
+ }catch{cleanInviteURL();notice('Could not join the invitation. Check your connection and reopen the original link.');return false;}
+ finally{busy=false}
+}
+
 // Match custom games across rooms without changing stored IDs or history.
 function canonicalGameURL(value){try{const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password)return '';return u.hostname.toLowerCase().replace(/^www\./,'')+(u.port?':'+u.port:'')+u.pathname.replace(/\/+$/,'')+(u.search||'')+(u.hash||'')}catch{return ''}}
 function matchingGame(source,games){
@@ -115,7 +227,7 @@ function renderGame(g){
    const inside=`<span class="result-name">${esc(data.names[i])}</span><span class="result-value${String(v??'').length>4?' long-score':''}">${esc(v??(editable?'+':'—'))}</span>${editable?'<span class="score-action">'+(present(v)?'Edit score':'Enter score')+'</span>':''}`;
    return editable?`<button type="button" class="${cls}" id="score-box-${esc(g.id)}" data-open-score="${esc(g.id)}" data-date="${d}" aria-label="${esc((present(v)?'Edit':'Enter')+' '+data.names[i]+' score for '+g.name+(present(v)?': '+v:''))}">${inside}</button>`:`<div class="${cls}">${inside}</div>`;
  };
- return `<section class="game-card ${saved?'saved-card':''}"><div class="row game-top"><div class="game-heading"><div class="game-symbol" style="--game-color:${colors[g.id]||'#443756'}">${esc(g.icon||'🎮')}</div><div><h2 class="game-name">${esc(g.name)}</h2>${d!==date?'<div class="game-meta">Puzzle '+esc(d)+'</div>':''}</div></div><a class="play-link" href="${esc(g.url)}" target="_blank" rel="noopener">Play ↗</a></div><div class="results-row">${[a,b].map(tile).join('')}</div><div class="row game-status"><span class="pill ${o===-1?'tie':o!==null?'win':''}">${o!==null&&o!==-1&&!g.archived?'🏆 ':''}${esc(status)}</span></div></section>`;
+ return `<section class="game-card ${saved?'saved-card':''}"><div class="row game-top"><div class="game-heading"><div class="game-symbol" style="--game-color:${colors[g.id]||'#443756'}">${esc(g.icon||'🎮')}</div><div><h2 class="game-name">${esc(g.name)}</h2>${d!==date?'<div class="game-meta">Puzzle '+esc(d)+'</div>':''}</div></div>${httpsURL(g.url)?`<a class="play-link" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">Play ↗</a>`:'<span class="muted">No link</span>'}</div><div class="results-row">${[a,b].map(tile).join('')}</div><div class="row game-status"><span class="pill ${o===-1?'tie':o!==null?'win':''}">${o!==null&&o!==-1&&!g.archived?'🏆 ':''}${esc(status)}</span></div></section>`;
 }
 function render(){
  pendingRender=false;if(!historical)date=day();const w=stats();updateConnection();const total=w[0]+w[1];
@@ -130,15 +242,15 @@ if(tab==='Today'){
 if(tab==='Stats'){h=`<div class="page-head"><div><h2>Stats</h2><p class="muted">Compare your wins and playing streaks.</p></div></div><div class="stats-layout"><section><h2>Head-to-head</h2>${[['Last 7 days',r=>r.date>=shiftDay(day(),-6)],['This month',r=>r.date.startsWith(day().slice(0,7))],['All time',()=>true]].map(([n,f])=>{let w=stats(f);return `<div class="line"><strong>${n}</strong><div>${esc(data.names[0])} ${w[0]} – ${w[1]} ${esc(data.names[1])} · ${w[2]} ties</div></div>`}).join('')}</section><section><h2>By game</h2>${data.games.map(g=>{let w=stats(r=>r.game===g.id);return `<div class="line"><strong>${esc(g.name)}</strong><div>${w[0]} – ${w[1]} · ${w[2]} ties</div></div>`}).join('')}</section><section><h2>Longest playing streaks</h2>${data.names.map((n,i)=>`<div class="line"><strong>${esc(n)}</strong><div>🔥 ${streak(i)[1]} days</div></div>`).join('')}<p class="muted">Based on first submission dates in Central Time. Older scores use puzzle dates.</p></section></div>`}
 if(tab==='History'){let days=[...new Set(Object.values(data.scores).map(r=>r.date))].sort().reverse();h=`<div class="page-head"><div><h2>History</h2><p class="muted">Previous puzzle results.</p></div><div><label for="date">Enter scores for a past puzzle date</label><input id="date" type="date" value="${date}"></div></div><div class="history-grid">${days.map(d=>{let w=stats(r=>r.date===d);return `<section><div class="row"><h2>${esc(niceDate(d))}</h2><span class="pill">${w[0]} – ${w[1]}</span></div>${data.games.filter(g=>[0,1].some(p=>present(score(d,g.id,p)))).map(g=>`<div class="line">${esc(g.name)}<div>${esc(data.names[0])}: ${esc(score(d,g.id,0)??'—')} · ${esc(data.names[1])}: ${esc(score(d,g.id,1)??'—')}</div></div>`).join('')}</section>`}).join('')||'<section>No results yet.</section>'}</div>`}
 
-if(tab==='Setup')h=`<div class="page-head"><div><h2>Settings</h2></div></div><div class="settings-grid"><section><h2>Appearance</h2><label class="checkline"><input type="checkbox" id="motion" ${read('dd-motion',false)?'checked':''}> Animate background (optional)</label><p class="muted">Turn this off for the smoothest performance.</p></section><section><h2>Competition</h2>${online()?`<label class="checkline"><input id="allrooms" type="checkbox" ${allRooms?'checked':''}> Share my scores with all saved competitions</label><button id="newroom" class="alt" style="margin-top:10px">New / join room</button>`:'<p class="muted">Connect a shared room below.</p>'}</section><section><h2>Players</h2><div class="grid"><input id="n0" value="${esc(data.names[0])}"><input id="n1" value="${esc(data.names[1])}"></div><button id="names" style="margin-top:10px">Save names</button></section><section><h2>Shared room setup</h2><p class="muted">Use the same Supabase project and private room code on both phones. Anyone with the code can edit either score; keep it private.</p><label>Supabase project URL</label><input id="url" value="${esc(config.url??'')}"><label>Publishable API key (not secret key)</label><input id="api" value="${esc(config.api??'')}"><label>Private room code</label><input id="room" value="${esc(config.room??'')}"><div class="actions" style="margin-top:10px"><button id="generate" class="alt">Generate code</button><button id="connect">Connect</button><button id="disconnect" class="alt">Local mode</button></div><p class="muted">Connecting loads the shared room; existing local scores are not migrated.</p></section>`+manageGames()+'</div>';
+if(tab==='Setup')h=`<div class="page-head"><div><h2>Settings</h2></div></div><div class="settings-grid"><section><h2>Appearance</h2><label class="checkline"><input type="checkbox" id="motion" ${read('dd-motion',false)?'checked':''}> Animate background (optional)</label><p class="muted">Turn this off for the smoothest performance.</p></section><section><h2>Competition</h2>${online()?`<label class="checkline"><input id="allrooms" type="checkbox" ${allRooms?'checked':''}> Share my scores with all saved competitions</label><div class="actions" style="margin-top:10px"><button id="invite-player">Invite ${esc(data.names[1-player])}</button><button id="newroom" class="alt">New / join room</button><button id="hosted-open" class="alt">Create competition for others</button></div>`:'<p class="muted">Connect a shared room below.</p>'}</section><section><h2>Players</h2><div class="grid"><input id="n0" value="${esc(data.names[0])}"><input id="n1" value="${esc(data.names[1])}"></div><button id="names" style="margin-top:10px">Save names</button></section><section><h2>Shared room setup</h2><p class="muted">Use the same Supabase project and private room code on both phones. Anyone with the code can edit either score; keep it private.</p><label>Supabase project URL</label><input id="url" value="${esc(config.url??'')}"><label>Publishable API key (not secret key)</label><input id="api" value="${esc(config.api??'')}"><label>Private room code</label><input id="room" value="${esc(config.room??'')}"><div class="actions" style="margin-top:10px"><button id="generate" class="alt">Generate code</button><button id="connect">Connect</button><button id="disconnect" class="alt">Local mode</button></div><p class="muted">Connecting loads the shared room; existing local scores are not migrated.</p></section>`+manageGames()+'</div>';
 $('content').innerHTML=h;}
 function manageGames(){return `<section class="manage"><h2>Manage Games</h2><details class="add-game"><summary>＋ Add a game</summary><label>Name</label><input id="gn" maxlength="80"><label>Website</label><input id="gu" placeholder="https://"><label>Winner</label><select id="gr"><option value="low">Lowest score</option><option value="high">Highest score</option></select>${resetFields({},'new-')}<button id="add" style="margin-top:10px">Add game</button></details><p class="muted">Changes apply only to this competition. Archived games keep their scores and statistics. Games with recorded scores cannot be deleted or have their scoring rule changed.</p>${data.games.map(g=>`<details><summary>${esc(g.icon)} ${esc(g.name)}${g.archived?' · Archived':''}</summary><label>Name</label><input id="mn-${esc(g.id)}" maxlength="80" value="${esc(g.name)}"><label>Website</label><input id="mu-${esc(g.id)}" type="url" value="${esc(g.url)}"><label>Winner</label><select id="mr-${esc(g.id)}" ${hasScores(g.id)||defaults.some(x=>x.id===g.id)?'disabled':''}><option value="low" ${g.rule==='low'?'selected':''}>Lowest score</option><option value="high" ${g.rule==='high'?'selected':''}>Highest score</option></select>${resetFields(g,'reset-'+esc(g.id)+'-')}<div class="actions" style="margin-top:10px"><button data-editgame="${esc(g.id)}">Save changes</button><button class="alt" data-archivegame="${esc(g.id)}">${g.archived?'Restore':'Archive'}</button>${!hasScores(g.id)&&!defaults.some(x=>x.id===g.id)?`<button class="alt" data-deletegame="${esc(g.id)}">Delete</button>`:''}</div></details>`).join('')}</section>`}
 function valid(g,v){if(v==='DNF')return true;if(v===''||!Number.isFinite(+v)||+v<0)return false;return g.id==='wordle'?Number.isInteger(+v)&&+v>=1&&+v<=6:g.id==='connections'?Number.isInteger(+v)&&+v<=3:true}
 function submit(id,d,v){let g=data.games.find(g=>g.id===id);v=v.trim().toUpperCase();if(!g||g.archived||!valid(g,v)||!/^\d{4}-\d{2}-\d{2}$/.test(d)||d>gameDay(g)){notice('Check score and puzzle date.');return}mutate('score',{game:id,date:d,player,value:v==='DNF'?v:+v})}
 document.addEventListener('change',e=>{if(e.target.id==='motion'){write('dd-motion',e.target.checked);document.documentElement.classList.toggle('motion',e.target.checked);return}if(e.target.matches('[data-score-input]'))saveDraft(e.target);if(e.target.id==='gu'&&$('new-tz')?.value===CENTRAL&&$('new-time')?.value==='00:00'){$('new-tz').value=resetSettings({url:e.target.value}).tz}if(busy&&['player','competition','date'].includes(e.target.id)){render();notice('Sync in progress; try again.');return}if(e.target.id==='player'){player=+e.target.value;write('dd-player',player);rememberRoom();render()}if(e.target.id==='competition')switchRoom(e.target.value);if(e.target.id==='allrooms'){allRooms=e.target.checked;write('dd-all-rooms',allRooms)}if(e.target.id==='date'){if(e.target.value){date=e.target.value;historical=true;tab='Today';render()}}});
-document.addEventListener('click',async e=>{let b=e.target.closest('button');if(!b)return;if(b.id==='refresh-now'){if(busy||backgroundReading){notice('Refresh already in progress.');return}if(tab==='Setup'||$('score-dialog')?.open||document.querySelector('details[open]')){notice('Finish editing or return to Today before refreshing.');return}if(!online()){render();notice('Local scores refreshed.');return}await sync();if(connectionState==='connected')notice('Scores refreshed.');return}if(busy){notice('Sync in progress; please try again.');return}if(b.id==='close-score'){cancelScoreEditor();return;}if(b.dataset.openScore){openScoreEditor(b.dataset.openScore,b.dataset.date);return;}if(b.dataset.editgame){const id=b.dataset.editgame,n=$('mn-'+id).value.trim(),u=$('mu-'+id).value.trim(),rule=$('mr-'+id).value;if(!n||n.length>80||!httpsURL(u)||u.length>2000){notice('Enter a name and valid HTTPS website.');return}const reset_tz=$('reset-'+id+'-tz').value,reset_time=$('reset-'+id+'-time').value;if(!validReset(reset_tz,reset_time)){notice('Choose a valid daily reset time and zone.');return}mutate('game_edit',{id,name:n,url:u,rule,reset_tz,reset_time});return}if(b.dataset.archivegame){const g=data.games.find(x=>x.id===b.dataset.archivegame);if(g&&confirm((g.archived?'Restore ':'Archive ')+g.name+'? Previous results are kept.'))mutate('game_archive',{id:g.id,archived:!g.archived});return}if(b.dataset.deletegame){const id=b.dataset.deletegame,g=data.games.find(x=>x.id===id);if(g&&!hasScores(id)&&!defaults.some(x=>x.id===id)&&confirm('Permanently delete '+g.name+'?'))mutate('game_delete',{id});return}if(b.dataset.tab){tab=b.dataset.tab;if(tab==='Today'){historical=false;date=day()}render();return}if(b.dataset.dnf){const e=$('s-'+b.dataset.dnf);e.value='DNF';saveDraft(e);e.focus();return}if(b.dataset.save){submit(b.dataset.save,b.dataset.date,$('s-'+b.dataset.save).value);return}switch(b.id){case'newroom':rememberRoom();tab='Setup';render();$('room').value='';$('room').focus();break;case'today':historical=false;date=day();render();break;case'add':{let n=$('gn').value.trim(),u=$('gu').value.trim();if(!n||n.length>80||!httpsURL(u)||u.length>2000){notice('Enter a name and HTTPS URL.');break}const reset_tz=$('new-tz').value,reset_time=$('new-time').value;if(!validReset(reset_tz,reset_time)){notice('Choose a valid daily reset time and zone.');break}mutate('game',{id:crypto.randomUUID(),name:n,url:u,rule:$('gr').value,icon:'🎮',reset_tz,reset_time});break}case'names':mutate('names',[$('n0').value.trim()||'Player 1',$('n1').value.trim()||'Player 2']);break;case'generate':$('room').value=Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');break;case'connect':{let u=$('url').value.trim(),a=$('api').value.trim(),r=$('room').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(u)||!a||! /^[a-f0-9]{48}$/.test(r)){notice('Enter project URL, publishable key and 48-character room code.');break}if(busy){notice('Sync in progress; try again.');break}rememberRoom();if(!online())write('dd-local-backup',data);connectionState='connecting';config={url:u,api:a,room:r};write('dd-config',config);player=rooms.find(x=>x.room===r)?.player??0;write('dd-player',player);await sync();break}case'disconnect':generation++;config={};write('dd-config',config);data=read('dd-local-backup',{names:['Player 1','Player 2'],games:defaults,scores:{}});write('dd-data',data);render();break}});
+document.addEventListener('click',async e=>{let b=e.target.closest('button');if(!b)return;if(b.id==='refresh-now'){if(busy||backgroundReading){notice('Refresh already in progress.');return}if(tab==='Setup'||$('score-dialog')?.open||document.querySelector('details[open]')){notice('Finish editing or return to Today before refreshing.');return}if(!online()){render();notice('Local scores refreshed.');return}await sync();if(connectionState==='connected')notice('Scores refreshed.');return}if(busy){notice('Sync in progress; please try again.');return}if(b.id==='hosted-open'){openHosted();return;}if(b.id==='hosted-create'){await createHosted();return;}if(b.id==='hosted-close'){$('hosted-dialog').close();return;}if(b.dataset.hostedCopy!==undefined){await copyHosted(Number(b.dataset.hostedCopy),Number(b.dataset.player));return;}if(b.id==='invite-player'){openInvite();return;}if(b.id==='copy-invite'){await copyInvite();return;}if(b.id==='close-invite'){$('invite-dialog').close();return;}if(b.id==='close-score'){cancelScoreEditor();return;}if(b.dataset.openScore){openScoreEditor(b.dataset.openScore,b.dataset.date);return;}if(b.dataset.editgame){const id=b.dataset.editgame,n=$('mn-'+id).value.trim(),u=$('mu-'+id).value.trim(),rule=$('mr-'+id).value;if(!n||n.length>80||!httpsURL(u)||u.length>2000){notice('Enter a name and valid HTTPS website.');return}const reset_tz=$('reset-'+id+'-tz').value,reset_time=$('reset-'+id+'-time').value;if(!validReset(reset_tz,reset_time)){notice('Choose a valid daily reset time and zone.');return}mutate('game_edit',{id,name:n,url:u,rule,reset_tz,reset_time});return}if(b.dataset.archivegame){const g=data.games.find(x=>x.id===b.dataset.archivegame);if(g&&confirm((g.archived?'Restore ':'Archive ')+g.name+'? Previous results are kept.'))mutate('game_archive',{id:g.id,archived:!g.archived});return}if(b.dataset.deletegame){const id=b.dataset.deletegame,g=data.games.find(x=>x.id===id);if(g&&!hasScores(id)&&!defaults.some(x=>x.id===id)&&confirm('Permanently delete '+g.name+'?'))mutate('game_delete',{id});return}if(b.dataset.tab){tab=b.dataset.tab;if(tab==='Today'){historical=false;date=day()}render();return}if(b.dataset.dnf){const e=$('s-'+b.dataset.dnf);e.value='DNF';saveDraft(e);e.focus();return}if(b.dataset.save){submit(b.dataset.save,b.dataset.date,$('s-'+b.dataset.save).value);return}switch(b.id){case'newroom':rememberRoom();tab='Setup';render();$('room').value='';$('room').focus();break;case'today':historical=false;date=day();render();break;case'add':{let n=$('gn').value.trim(),u=$('gu').value.trim();if(!n||n.length>80||!httpsURL(u)||u.length>2000){notice('Enter a name and HTTPS URL.');break}const reset_tz=$('new-tz').value,reset_time=$('new-time').value;if(!validReset(reset_tz,reset_time)){notice('Choose a valid daily reset time and zone.');break}mutate('game',{id:crypto.randomUUID(),name:n,url:u,rule:$('gr').value,icon:'🎮',reset_tz,reset_time});break}case'names':mutate('names',[$('n0').value.trim()||'Player 1',$('n1').value.trim()||'Player 2']);break;case'generate':$('room').value=Array.from(crypto.getRandomValues(new Uint8Array(24)),x=>x.toString(16).padStart(2,'0')).join('');break;case'connect':{let u=$('url').value.trim(),a=$('api').value.trim(),r=$('room').value.trim();if(!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(u)||!a||! /^[a-f0-9]{48}$/.test(r)){notice('Enter project URL, publishable key and 48-character room code.');break}if(busy){notice('Sync in progress; try again.');break}rememberRoom();if(!online())write('dd-local-backup',data);connectionState='connecting';config={url:u,api:a,room:r};write('dd-config',config);player=rooms.find(x=>x.room===r)?.player??0;write('dd-player',player);await sync();break}case'disconnect':generation++;config={};write('dd-config',config);data=read('dd-local-backup',{names:['Player 1','Player 2'],games:defaults,scores:{}});write('dd-data',data);render();break}});
 // Refresh immediately on return, but preserve unfinished input and historical views.
-function editing(){return tab==='Setup'||!!$('score-dialog')?.open||!!document.querySelector('details[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
+function editing(){return tab==='Setup'||!!$('hosted-dialog')?.open||!!$('invite-dialog')?.open||!!$('score-dialog')?.open||!!document.querySelector('details[open]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName);}
 let lastDates='';
 function refresh(){if(document.visibilityState==='hidden'||busy||editing())return;const dates=[day(),...data.games.map(g=>gameDay(g))].join('|');if(dates!==lastDates||pendingRender){lastDates=dates;render()}if(online()&&!backgroundReading&&Date.now()-lastSyncAt>=25000)sync(true);}
 setInterval(refresh,30000);
@@ -147,5 +259,7 @@ window.addEventListener('pageshow',refresh);window.addEventListener('focus',refr
 document.addEventListener('input',e=>{if(e.target.matches('[data-score-input]'))saveDraft(e.target)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-score-input]')){e.preventDefault();submit(e.target.dataset.scoreInput,e.target.dataset.date,e.target.value)}});
  $('score-dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault();else drafts.delete($('score-dialog').dataset.draft)});
-async function launch(){document.documentElement.classList.toggle('motion',read('dd-motion',false));render();if(online())await sync();}
+$('hosted-dialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+window.addEventListener('hashchange',()=>{acceptInvite()});
+async function launch(){document.documentElement.classList.toggle('motion',read('dd-motion',false));render();const joined=await acceptInvite();if(!joined&&online())await sync();}
 launch();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

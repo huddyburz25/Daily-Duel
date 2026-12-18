@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#151427">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
@@ -146,6 +147,24 @@ details{margin:8px 0}summary{cursor:pointer;font-size:14px;font-weight:650}detai
 #close-score{padding:8px 11px;font-size:13px}
 #dialog-notice{font-size:12px;margin-top:12px;color:#f9b6bf;overflow-wrap:anywhere}
 #dialog-notice:empty{display:none}
+
+#invite-dialog{width:min(calc(100% - 30px),460px);background:#232039;color:var(--text);border:1px solid #645782;border-radius:19px;padding:23px;box-shadow:0 14px 48px #0008}
+#invite-dialog::backdrop{background:#070611b8}
+#invite-dialog h2{font-size:22px;margin-bottom:8px}
+#invite-dialog .actions{margin-top:14px}
+#invite-dialog input{margin-top:6px}
+#invite-status{margin-top:10px;font-size:13px;color:var(--green)}
+#invite-status:empty{display:none}
+
+#hosted-dialog{width:min(calc(100% - 30px),520px);max-height:calc(100% - 30px);background:#232039;color:var(--text);border:1px solid #645782;border-radius:19px;padding:23px;box-shadow:0 14px 48px #0008}
+#hosted-dialog::backdrop{background:#070611b8}
+#hosted-dialog h2{font-size:20px;margin-bottom:8px}
+#hosted-dialog .actions{margin-top:12px}
+#hosted-dialog .actions button{white-space:normal;overflow-wrap:anywhere}
+#hosted-status{font-size:13px;color:#ddd1fc;margin-top:12px}
+#hosted-list:not(:empty){border-top:1px solid var(--line);margin-top:18px;padding-top:16px}
+.hosted-room{border-bottom:1px solid var(--line);padding:12px 0;overflow-wrap:anywhere}
+.hosted-room:last-child{border:0;padding-bottom:0}
 </style>
 </head>
 <body>
@@ -154,5 +173,5 @@ details{margin:8px 0}summary{cursor:pointer;font-size:14px;font-weight:650}detai
 <div class="workspace"><div class="toolbar"><nav id="nav" aria-label="Main navigation"></nav><div id="selectors" class="selectors"></div></div><div id="board"></div><div id="main-area"><div id="content"></div></div></div>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
 
-</main><dialog id="score-dialog" aria-labelledby="dialog-title"><div class="row dialog-top"><div><h2 id="dialog-title"></h2><p class="muted" id="dialog-player"></p></div><button type="button" id="close-score" class="alt" aria-label="Cancel score entry">Cancel</button></div><div id="dialog-entry"></div><div id="dialog-notice" role="status" aria-live="polite"></div></dialog><script src="app.js?v=3.5"></script>
+</main><dialog id="score-dialog" aria-labelledby="dialog-title"><div class="row dialog-top"><div><h2 id="dialog-title"></h2><p class="muted" id="dialog-player"></p></div><button type="button" id="close-score" class="alt" aria-label="Cancel score entry">Cancel</button></div><div id="dialog-entry"></div><div id="dialog-notice" role="status" aria-live="polite"></div></dialog><dialog id="invite-dialog" aria-labelledby="invite-title"><h2 id="invite-title">Invite player</h2><p id="invite-description" class="muted"></p><label for="invite-link">Private invitation link</label><input id="invite-link" type="text" readonly spellcheck="false" autocomplete="off"><p class="muted" style="margin-top:8px">Anyone with this link can access and edit this competition. Share it only with the intended player.</p><div class="actions"><button id="copy-invite">Copy invite link</button><button id="close-invite" class="alt">Done</button></div><div id="invite-status" role="status" aria-live="polite"></div></dialog><dialog id="hosted-dialog" aria-labelledby="hosted-title"><div class="row"><h2 id="hosted-title">Create a competition for others</h2><button class="alt" type="button" id="hosted-close">Done</button></div><p class="muted">Create a separate room with the default games. It won't appear in your own competitions or share your scores.</p><label for="hosted-name0">Player 1</label><input id="hosted-name0" maxlength="80" placeholder="First player's name"><label for="hosted-name1">Player 2</label><input id="hosted-name1" maxlength="80" placeholder="Second player's name"><div class="actions"><button id="hosted-create">Create competition</button></div><div id="hosted-status" role="status" aria-live="polite"></div><div id="hosted-manual" hidden><label for="hosted-link">Private invitation link</label><input type="text" id="hosted-link" readonly spellcheck="false"></div><div id="hosted-list"></div><p class="muted" style="margin-top:14px">Send each player only their own link. Both links allow access to the new room. Links are saved on this browser for later.</p></dialog><script src="app.js?v=3.7"></script>
 </body></html>
