@@ -105,6 +105,24 @@ details{margin:8px 0}summary{cursor:pointer;font-size:14px;font-weight:650}detai
  .shell{gap:12px;padding:14px 12px max(18px,env(safe-area-inset-bottom))}
  .workspace{gap:15px}
 }
+
+/* Compact, borderless matchup independent of the page width. */
+#board{display:flex;justify-content:center;min-width:0}
+#board .standings{
+ width:min(100%,400px);margin:0 auto;padding:4px 12px 8px;
+ display:grid;grid-template-columns:minmax(0,1fr);gap:10px;
+ border:0;border-radius:0;background:transparent;box-shadow:none
+}
+#board .match-label{flex-direction:row;align-items:center;justify-content:center;gap:10px}
+#board .match-label h2{font-size:13px;font-weight:650;color:var(--muted)}
+#board .match-label .muted{font-size:11px}
+#board .match-label .muted::before{content:"·";margin-right:10px;color:var(--muted)}
+#board .versus{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#board .person{padding:4px 12px;border:none}
+#board .person+.person{border-left:1px solid #ffffff1a}
+#board .score{font-size:clamp(32px,4vw,44px);margin:2px 0;line-height:1.1}
+#board .tally-bar{width:min(100%,220px);height:5px;margin:3px auto 0}
+@media(max-width:480px){#board .standings{width:min(100%,300px);gap:7px;padding:2px 6px 4px}}
 </style>
 </head>
 <body>
