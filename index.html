@@ -39,13 +39,79 @@ details{margin:8px 0}summary{cursor:pointer;font-size:14px;font-weight:650}detai
 @media(max-width:480px){.shell{padding:14px 12px max(18px,env(safe-area-inset-bottom));gap:14px}.brand-mark{width:38px;height:38px}h1{font-size:22px}.brand p{font-size:11px}.connection{font-size:10px;max-width:120px}.sidebar #board{grid-template-columns:1fr;gap:10px}.sidebar{gap:10px}.switch-panel{padding:14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}.switch-panel .alt{width:auto;margin:0;font-size:11px;padding:10px}.switch-panel .checkline{grid-column:1/-1;margin:2px 0 0}.standings{padding:14px}.standings .row{margin-bottom:8px}.person{padding:8px 4px}.score{font-size:36px}.tally-bar{margin:10px 0 3px}.page-head{gap:12px}.nav-icon{display:none}#nav button{font-size:12px}.day-controls{gap:5px}.day-controls select,.day-controls input{min-width:0;font-size:13px;padding:10px 8px}.day-controls button{font-size:12px;padding:9px}.progress-panel{padding:13px;gap:10px}.games-grid{grid-template-columns:1fr;gap:12px}.game-card{min-height:0;padding:15px;gap:12px}}
 .header-actions{display:flex;align-items:center;gap:12px}.header-actions button{font-size:12px;padding:8px 11px}@media(max-width:480px){.header-actions{flex-direction:column;align-items:flex-end;gap:5px}.header-actions button{padding:5px 8px;font-size:11px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Streamlined layout: one compact toolbar, one shared scoreboard, and game cards. */
+.shell{padding:clamp(14px,2.6vw,36px);gap:18px;max-width:none}
+.topbar{padding-bottom:12px}
+.workspace{display:flex;flex-direction:column;gap:20px;align-items:stretch}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#nav{display:flex;gap:4px;padding:4px;border-radius:13px;flex-shrink:0}
+#nav button{padding:8px 17px;text-align:center;justify-content:center;font-size:13px}
+.selectors{display:flex;gap:7px;justify-content:flex-end;min-width:0}
+.selectors>div{min-width:0}
+.selectors select{padding:8px 10px;max-width:240px;font-size:13px;text-overflow:ellipsis}
+.standings{padding:15px 20px;display:grid;grid-template-columns:minmax(80px,1fr) minmax(0,3fr) minmax(80px,1fr);align-items:center;gap:16px}
+.match-label{display:flex;flex-direction:column;gap:4px}
+.versus{gap:0;grid-template-columns:1fr 1fr}
+.person{padding:0 10px;background:none;border-radius:0}
+.person+ .person{border-left:1px solid var(--line)}
+.person-name{font-size:14px;font-weight:650;color:var(--text)}
+.score{font-size:38px;line-height:1.05}
+.streak{font-size:11px;margin-top:4px}
+.tally-bar{margin:0;height:7px}
+.page-head{margin-bottom:13px}
+.page-head h2{font-size:clamp(23px,2.5vw,30px);letter-spacing:-.8px}
+.daily-progress{width:clamp(140px,20vw,240px);display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:650;color:var(--muted)}
+.daily-progress .progress-track{flex:none;height:5px}
+.games-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
+.game-card{min-height:0;gap:11px;padding:16px;box-shadow:none;align-self:stretch}
+.game-top{align-items:center}
+.game-symbol{width:40px;height:40px}
+.game-name{font-size:17px}
+.results-row{gap:8px}
+.result{padding:8px 11px}
+.result-value{font-size:25px}
+.game-status{min-height:25px}
+.saved-check{color:var(--green);font-size:12px;font-weight:600}
+.pill{font-size:11px;padding:4px 8px;white-space:normal;overflow-wrap:anywhere}
+.edit-score{margin-top:auto;margin-bottom:0}
+.edit-score summary{font-size:12px;color:var(--muted)}
+.edit-score[open]>summary{margin-bottom:8px}
+.entry-row{gap:5px}
+.entry-row button{padding:8px 12px}
+.entry-row .dnf{padding:7px}
+.play-link{padding:8px 12px}
+.add-game{border:1px solid var(--line);padding:12px!important;border-radius:10px}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:670px){
+ .toolbar{flex-direction:column;align-items:stretch;gap:9px}
+ #nav{display:grid;grid-template-columns:repeat(4,1fr)}
+ #nav button{padding:9px 4px}
+ .selectors{justify-content:stretch}
+ .selectors>div{flex:1}
+ .selectors select{max-width:none}
+ .standings{grid-template-columns:1fr;gap:10px;padding:14px}
+ .match-label{flex-direction:row;justify-content:space-between;align-items:center}
+ .match-label h2{font-size:13px}
+ .score{font-size:34px}
+ .tally-bar{height:4px}
+ .today-head{flex-direction:row;align-items:flex-end}
+ .daily-progress{width:116px;flex-shrink:0;font-size:11px}
+ .today-head p{font-size:11px}
+ .game-card{padding:14px}
+ .header-actions{flex-direction:row;align-items:center;gap:7px}
+ .connection{font-size:11px;max-width:86px}
+ .header-actions button{padding:7px 9px;font-size:11px}
+ .shell{gap:12px;padding:14px 12px max(18px,env(safe-area-inset-bottom))}
+ .workspace{gap:15px}
+}
 </style>
 </head>
 <body>
 <main class="shell">
-<header class="topbar"><div class="brand"><div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div><h1>Daily Duel</h1><p>Your daily game competition</p></div></div><div class="header-actions"><div id="connection" class="connection" role="status">Loading…</div><button id="refresh-now" class="alt" title="Refresh scores" aria-label="Refresh scores">↻ Refresh</button></div></header>
-<div class="workspace"><aside class="sidebar"><div id="board"></div><nav id="nav" aria-label="Main navigation"></nav></aside><div id="main-area"><div id="content"></div></div></div>
+<header class="topbar"><div class="brand"><div class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div><h1>Daily Duel</h1></div></div><div class="header-actions"><div id="connection" class="connection" role="status">Loading…</div><button id="refresh-now" class="alt" title="Refresh scores" aria-label="Refresh scores">↻ Refresh</button></div></header>
+<div class="workspace"><div class="toolbar"><nav id="nav" aria-label="Main navigation"></nav><div id="selectors" class="selectors"></div></div><div id="board"></div><div id="main-area"><div id="content"></div></div></div>
 <div id="notice" class="notice" role="status" aria-live="polite"></div>
-<footer>Daily Duel · Independent score tracker · v3.1</footer>
-</main><script src="app.js?v=3.1"></script>
+
+</main><script src="app.js?v=3.2"></script>
 </body></html>
